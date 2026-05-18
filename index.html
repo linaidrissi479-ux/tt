@@ -2,44 +2,35 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<title>Schneider Electric — Gestion des Inventaires Tournants</title>
+<title>Schneider Electric — Gestion des Inventaires</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
-    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; color: #333; }
-    .header { background: #009639; color: white; padding: 15px; font-weight: bold; margin-bottom: 20px; }
-    .info-box { background: #e9f5ed; border: 1px solid #009639; padding: 15px; margin-bottom: 20px; border-radius: 4px; font-size: 14px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 30px; background: #fff; }
-    th, td { border: 1px solid #d1d1d1; padding: 8px; font-size: 13px; text-align: left; }
-    th { background: #b7e1a1; color: #1a1f1a; font-weight: bold; text-transform: uppercase; }
-    input { width: 80px; padding: 4px; border: 1px solid #ccc; border-radius: 4px; }
-    button { padding: 10px 15px; margin-right: 10px; background: #009639; color: white; border: 0; font-weight: bold; cursor: pointer; border-radius: 4px; }
-    button:hover { background: #007a2f; }
-    .btn-secondary { background: #333; }
-    .btn-secondary:hover { background: #1a1f1a; }
-    .btn-danger { background: #c0392b; }
-    .btn-danger:hover { background: #962d22; }
+    body{font-family:Arial;background:#f4f6f8;margin:0;padding:20px}
+    table{width:100%;border-collapse:collapse;margin-bottom:30px}
+    th,td{border:1px solid #333;padding:6px;font-size:13px}
+    th{background:#b7e1a1}
+    input{width:80px}
+    button{padding:10px;margin:10px;background:#009639;color:white;border:0;cursor:pointer;font-weight:bold}
+    button:hover{background:#007a2f}
+    .btn-secondary{background:#333}
+    .btn-danger{background:#c0392b}
 </style>
 </head>
 <body>
 
-<div class="header">SCHNEIDER ELECTRIC — PILOTAGE MENSUEL DES QUOTAS</div>
+<h2>Schneider Electric — Pilotage Quotas Mensuels</h2>
 
-<div class="info-box">
-    <strong>Indication de conformité :</strong> Chaque occurrence d'une référence dans l'extraction représente un emplacement. Cet outil fusionne les stocks par article et applique un algorithme de rotation pour ne jamais sélectionner les mêmes produits d'un mois sur l'autre.
-</div>
-
-<h3>Sélectionner l'extraction de stock</h3>
 <input type="file" id="file" accept=".xlsx, .xls, .csv">
 <br><br>
-<button onclick="generate()">Générer le Plan du Mois</button>
-<button onclick="exportSelected()" class="btn-secondary">Exporter la sélection mensuelle</button>
+<button onclick="generate()">Générer</button>
+<button onclick="exportSelected()" class="btn-secondary">Exporter sélection</button>
 <button onclick="resetHistory()" class="btn-danger">Réinitialiser le roulement</button>
 
 <h3>Stock complet</h3>
 <table>
 <thead>
 <tr>
-    <th>Item</th><th>Classe</th><th>Stock</th><th>Ecart</th><th>Nouveau</th>
+    <th>Item</th><th>Classe</th><th>Stock global</th><th>Nb Emplacements</th><th>Ecart</th><th>Nouveau</th>
 </tr>
 </thead>
 <tbody id="all"></tbody>
@@ -49,137 +40,135 @@
 <table>
 <thead>
 <tr>
-    <th>Item</th><th>Classe</th><th>Stock</th><th>Ecart</th><th>Nouveau</th>
+    <th>Item</th><th>Classe</th><th>Stock global</th><th>Nb Emplacements</th><th>Ecart</th><th>Nouveau</th>
 </tr>
 </thead>
 <tbody id="selected"></tbody>
 </table>
 
 <script>
-let rawData = [];
 let currentList = [];
 let selectedList = [];
+let rawData = [];
 
-// Chargement de la mémoire de roulement depuis le navigateur
-let inventoryHistory = JSON.parse(localStorage.getItem("schneider_rotation_history")) || {};
+// Récupération de l'historique enregistré dans le navigateur
+let inventoryHistory = JSON.parse(localStorage.getItem("schneider_history")) || {};
 
-document.getElementById("file").addEventListener("change", e => {
+document.getElementById("file").addEventListener("change", e=>{
     const reader = new FileReader();
-    reader.onload = evt => {
-        const wb = XLSX.read(evt.target.result, { type: "binary" });
+    reader.onload = evt=>{
+        const wb = XLSX.read(evt.target.result,{type:"binary"});
         const sheet = wb.Sheets[wb.SheetNames[0]];
         rawData = XLSX.utils.sheet_to_json(sheet);
     };
     reader.readAsBinaryString(e.target.files[0]);
 });
 
-function generate() {
-    if (rawData.length === 0) {
-        alert("Veuillez sélectionner un fichier avant de générer.");
-        return;
-    }
-
-    // Agrégation et somme du stock pour gérer les multi-emplacements
+function generate(){
+    if(rawData.length === 0) return alert("Veuillez charger un fichier.");
+    
     let items = {};
-    rawData.forEach(r => {
+    
+    // Aggrégation par Article et comptage des emplacements
+    rawData.forEach(r=>{
         let item = r["Item"];
-        if (!item) return;
+        if(!item) return;
         let cls = r["Velocity Class"] || "C";
         let stock = Number(r["Stock on Hand"] || 0);
         
-        if (!items[item]) {
-            items[item] = { item: item, cls: cls, stock: 0 };
+        if(!items[item]){
+            items[item] = {
+                item: item,
+                cls: cls,
+                stock: 0,
+                emplacements: 0,
+                historyCount: inventoryHistory[item] || 0
+            };
         }
         items[item].stock += stock;
+        items[item].emplacements += 1; // Chaque ligne trouvée = 1 emplacement
     });
     
     let list = Object.values(items);
-
-    // Association de l'historique de passage à chaque produit
-    list.forEach(x => {
-        x.historyCount = inventoryHistory[x.item] || 0;
-    });
-
-    // Tri par historique croissant au sein de chaque classe (priorité aux non-faits)
-    let A = list.filter(x => x.cls === "A").sort((a, b) => a.historyCount - b.historyCount);
-    let B = list.filter(x => x.cls === "B").sort((a, b) => a.historyCount - b.historyCount);
-    let C = list.filter(x => x.cls === "C").sort((a, b) => a.historyCount - b.historyCount);
-
-    // Calcul strict des quotas mensuels (33% des A, 16% des B, 8% des C)
+    
+    // Séparation par classe et tri par historique croissant (les moins inventoriés d'abord)
+    let A = list.filter(x=>x.cls==="A").sort((a,b)=>a.historyCount - b.historyCount);
+    let B = list.filter(x=>x.cls==="B").sort((a,b)=>a.historyCount - b.historyCount);
+    let C = list.filter(x=>x.cls==="C").sort((a,b)=>a.historyCount - b.historyCount);
+    
+    // Application stricte des quotas mensuels du rapport
     let pickA = Math.ceil(A.length * 0.33);
     let pickB = Math.ceil(B.length * 0.16);
     let pickC = Math.ceil(C.length * 0.08);
-
-    // Constitution de la sélection du mois
+    
     selectedList = [
         ...A.slice(0, pickA),
         ...B.slice(0, pickB),
         ...C.slice(0, pickC)
     ];
-
-    // Tri final d'affichage conventionnel : A -> B -> C
-    const order = { A: 1, B: 2, C: 3 };
-    currentList = list.sort((a, b) => order[a.cls] - order[b.cls]);
-    selectedList = selectedList.sort((a, b) => order[a.cls] - order[b.cls]);
-
+    
+    // Ordre d'affichage standardisé A -> B -> C
+    const order = {A:1, B:2, C:3};
+    currentList = list.sort((a,b)=>order[a.cls]-order[b.cls]);
+    selectedList = selectedList.sort((a,b)=>order[a.cls]-order[b.cls]);
+    
     render(currentList, "all");
     render(selectedList, "selected");
 }
 
-function render(arr, target) {
-    document.getElementById(target).innerHTML = arr.map((r, i) => `
+function render(arr, target){
+    document.getElementById(target).innerHTML = arr.map((r,i)=>`
     <tr>
         <td>${r.item}</td>
         <td>${r.cls}</td>
         <td>${r.stock}</td>
-        <td><input type="number" oninput="update('${target}', ${i}, this.value)"></td>
+        <td><b>${r.emplacements}</b></td>
+        <td><input type="number" oninput="update('${target}',${i},this.value)"></td>
         <td id="${target}_new_${i}">${r.stock}</td>
     </tr>
     `).join("");
 }
 
-function update(table, i, val) {
-    let arr = table === "all" ? currentList : selectedList;
+function update(table,i,val){
+    let arr = table==="all" ? currentList : selectedList;
     let stock = arr[i].stock;
     let ecart = Number(val || 0);
     let newStock = stock + ecart;
-    document.getElementById(table + "_new_" + i).innerText = newStock;
+    document.getElementById(table+"_new_"+i).innerText = newStock;
 }
 
-function exportSelected() {
-    if (selectedList.length === 0) {
-        alert("Aucun article sélectionné à exporter.");
-        return;
-    }
-
-    // Incrémentation de l'historique pour acter le passage ce mois-ci
+function exportSelected(){
+    if(selectedList.length === 0) return alert("Générez d'abord la liste.");
+    
+    // Enregistrement des articles du mois dans l'historique pour le mois prochain
     selectedList.forEach(x => {
         inventoryHistory[x.item] = (inventoryHistory[x.item] || 0) + 1;
     });
-    localStorage.setItem("schneider_rotation_history", JSON.stringify(inventoryHistory));
-
-    // Nettoyage des variables techniques avant export
+    localStorage.setItem("schneider_history", JSON.stringify(inventoryHistory));
+    
+    // Formatage propre pour l'export Excel sans les données techniques du script
     let cleanExport = selectedList.map(x => ({
         "Item": x.item,
         "Velocity Class": x.cls,
-        "Stock on Hand": x.stock
+        "Stock on Hand": x.stock,
+        "Nombre Emplacements": x.emplacements
     }));
-
+    
     const ws = XLSX.utils.json_to_sheet(cleanExport);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Inventaire_Mensuel");
+    XLSX.utils.book_append_sheet(wb, ws, "Selection_Du_Mois");
     XLSX.writeFile(wb, "plan_inventaire_selection.xlsx");
     
-    alert("Fichier exporté. Les articles sélectionnés sont enregistrés comme 'faits' et ne réapparaîtront pas le mois prochain tant que les autres n'auront pas été traités.");
-    generate(); // Rafraîchissement automatique des listes
+    alert("Exportation réussie. Les articles de ce mois ont été enregistrés pour ne pas être repris au prochain import.");
+    generate(); // Met à jour l'affichage immédiatement
 }
 
 function resetHistory() {
-    if (confirm("Voulez-vous réinitialiser l'historique de roulement ? Tous les articles redeviendront prioritaires au même niveau.")) {
+    if (confirm("Voulez-vous vider la mémoire de roulement ?")) {
         inventoryHistory = {};
-        localStorage.removeItem("schneider_rotation_history");
-        alert("Historique réinitialisé.");
-        if (currentList.length > 0) generate();
+        localStorage.removeItem("schneider_history");
+        alert("Mémoire réinitialisée.");
+        if (rawData.length > 0) generate();
     }
 }
 </script>
