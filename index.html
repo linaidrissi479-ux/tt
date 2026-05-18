@@ -2,663 +2,186 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<title>Préparation Inventaire ABC</title>
-
+<title>Schneider Electric — Gestion des Inventaires Tournants</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
-
 <style>
-:root{
-    --green:#009639;
-    --dark:#1f2933;
-    --bg:#f4f6f8;
-    --border:#d9dee3;
-    --muted:#667085;
-}
-*{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:#1f2933}
-.header{background:var(--green);color:white;padding:24px 32px}
-.header h1{margin:0;font-size:28px}
-.header p{margin:8px 0 0;opacity:.9}
-.container{padding:24px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.card{
-    background:white;
-    border:1px solid var(--border);
-    border-radius:14px;
-    padding:20px;
-    margin-bottom:20px;
-    box-shadow:0 2px 8px rgba(0,0,0,.04);
-}
-.controls{display:flex;flex-wrap:wrap;gap:12px;margin-top:15px;align-items:end}
-.field label{display:block;font-size:13px;font-weight:bold;margin-bottom:6px}
-input,select{padding:10px;border:1px solid var(--border);border-radius:8px;background:white;max-width:230px}
-button{
-    background:var(--green);
-    color:white;
-    border:0;
-    padding:11px 16px;
-    border-radius:8px;
-    cursor:pointer;
-    font-weight:bold;
-}
-button:hover{background:#007a2f}
-.secondary{background:var(--dark)}
-.hidden{display:none}
-.info,.small{color:var(--muted);font-size:13px}
-.note{
-    background:#eef8f1;
-    border-left:4px solid var(--green);
-    padding:12px;
-    border-radius:8px;
-    margin:12px 0;
-    color:#385544;
-}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
-.kpi{border-left:5px solid var(--green)}
-.kpi-label{font-size:13px;color:var(--muted)}
-.kpi-value{font-size:28px;font-weight:bold;margin-top:8px}
-.kpi-sub{font-size:12px;color:var(--muted);margin-top:4px}
-table{width:100%;border-collapse:collapse;font-size:13px;background:white}
-th,td{border:1px solid #222;padding:7px;text-align:left}
-th{background:#b7e1a1;color:#111;font-size:12px;text-transform:none}
-.badge{padding:3px 9px;border-radius:999px;font-weight:bold}
-.badge-A{color:#d9534f;background:#fdecec}
-.badge-B{color:#b87900;background:#fff4db}
-.badge-C{color:#2f7d32;background:#e9f7ea}
-@media(max-width:1100px){.grid,.kpis{grid-template-columns:1fr}}
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; color: #333; }
+    .header { background: #009639; color: white; padding: 15px; font-weight: bold; margin-bottom: 20px; }
+    .info-box { background: #e9f5ed; border: 1px solid #009639; padding: 15px; margin-bottom: 20px; border-radius: 4px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 30px; background: #fff; }
+    th, td { border: 1px solid #d1d1d1; padding: 8px; font-size: 13px; text-align: left; }
+    th { background: #b7e1a1; color: #1a1f1a; font-weight: bold; text-transform: uppercase; }
+    input { width: 80px; padding: 4px; border: 1px solid #ccc; border-radius: 4px; }
+    button { padding: 10px 15px; margin-right: 10px; background: #009639; color: white; border: 0; font-weight: bold; cursor: pointer; border-radius: 4px; }
+    button:hover { background: #007a2f; }
+    .btn-secondary { background: #333; }
+    .btn-secondary:hover { background: #1a1f1a; }
+    .btn-danger { background: #c0392b; }
+    .btn-danger:hover { background: #962d22; }
 </style>
 </head>
-
 <body>
 
-<div class="header">
-    <h1>Préparation Inventaire ABC</h1>
-    <p>Génération automatique des articles à inventorier</p>
+<div class="header">SCHNEIDER ELECTRIC — PILOTAGE MENSUEL DES QUOTAS</div>
+
+<div class="info-box">
+    <strong>Indication de conformité :</strong> Chaque occurrence d'une référence dans l'extraction représente un emplacement. Cet outil fusionne les stocks par article et applique un algorithme de rotation pour ne jamais sélectionner les mêmes produits d'un mois sur l'autre.
 </div>
 
-<div class="container">
+<h3>Sélectionner l'extraction de stock</h3>
+<input type="file" id="file" accept=".xlsx, .xls, .csv">
+<br><br>
+<button onclick="generate()">Générer le Plan du Mois</button>
+<button onclick="exportSelected()" class="btn-secondary">Exporter la sélection mensuelle</button>
+<button onclick="resetHistory()" class="btn-danger">Réinitialiser le roulement</button>
 
-<div class="grid">
-    <div class="card">
-        <h2>1. État de stock actuel</h2>
-        <p class="small">Fichier avec CURRENT LOCATION, ITEM CODE, VELOCITY CLASS, STOCK ON HAND.</p>
-        <input type="file" id="stockFile" accept=".xlsx,.xls,.csv,.txt">
+<h3>Stock complet</h3>
+<table>
+<thead>
+<tr>
+    <th>Item</th><th>Classe</th><th>Stock</th><th>Ecart</th><th>Nouveau</th>
+</tr>
+</thead>
+<tbody id="all"></tbody>
+</table>
 
-        <div id="stockControls" class="controls hidden">
-            <div class="field">
-                <label>Feuille</label>
-                <select id="stockSheet"></select>
-            </div>
-            <div class="field">
-                <label>Current Location</label>
-                <select id="stockLocation"></select>
-            </div>
-            <div class="field">
-                <label>Item</label>
-                <select id="stockItem"></select>
-            </div>
-            <div class="field">
-                <label>Velocity Class</label>
-                <select id="stockClass"></select>
-            </div>
-            <div class="field">
-                <label>Stock on Hand</label>
-                <select id="stockQty"></select>
-            </div>
-        </div>
-
-        <p id="stockInfo" class="info">Aucun fichier stock importé.</p>
-    </div>
-
-    <div class="card">
-        <h2>2. Anciens articles inventoriés</h2>
-        <p class="small">Tu peux déposer le fichier mensuel complet ou juste le fichier du mois précédent.</p>
-        <input type="file" id="historyFile" accept=".xlsx,.xls,.csv,.txt">
-
-        <div id="historyControls" class="controls hidden">
-            <div class="field">
-                <label>Feuille</label>
-                <select id="historySheet"></select>
-            </div>
-            <div class="field">
-                <label>Item</label>
-                <select id="historyItem"></select>
-            </div>
-        </div>
-
-        <p id="historyInfo" class="info">Aucun historique importé.</p>
-    </div>
-</div>
-
-<div class="card">
-    <div class="note">
-        Règle appliquée : A = 33% du stock à inventorier, B = 16%, C = 8%.
-        L’outil évite les articles présents dans le dernier mois inventorié, puis choisit ceux qui ont été le moins inventoriés dans l’année.
-        Objectifs annuels : A = 4 fois/an, B = 2 fois/an, C = 1 fois/an.
-    </div>
-
-    <button onclick="generateInventory()">Générer la feuille de comptage</button>
-    <button class="secondary" onclick="exportExcel()">Télécharger Excel</button>
-    <p id="mainInfo" class="info"></p>
-</div>
-
-<div class="kpis">
-    <div class="card kpi">
-        <div class="kpi-label">Articles stock</div>
-        <div id="kpiItems" class="kpi-value">0</div>
-        <div class="kpi-sub">Références uniques</div>
-    </div>
-    <div class="card kpi">
-        <div class="kpi-label">Lignes générées</div>
-        <div id="kpiLines" class="kpi-value">0</div>
-        <div class="kpi-sub">Emplacements à compter</div>
-    </div>
-    <div class="card kpi">
-        <div class="kpi-label">À inventorier A</div>
-        <div id="kpiA" class="kpi-value">0</div>
-        <div class="kpi-sub">33%</div>
-    </div>
-    <div class="card kpi">
-        <div class="kpi-label">À inventorier B</div>
-        <div id="kpiB" class="kpi-value">0</div>
-        <div class="kpi-sub">16%</div>
-    </div>
-    <div class="card kpi">
-        <div class="kpi-label">À inventorier C</div>
-        <div id="kpiC" class="kpi-value">0</div>
-        <div class="kpi-sub">8%</div>
-    </div>
-</div>
-
-<div class="card">
-    <h2>Feuille de comptage générée</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Current Location</th>
-                <th>Item</th>
-                <th>Stock on Hand</th>
-                <th>Stock Physique</th>
-                <th>Ecart</th>
-                <th>Comment</th>
-                <th>Velocity Class</th>
-                <th>Nbr d'emplacement</th>
-                <th>Nbr de fois inventoriée</th>
-                <th>ABS</th>
-            </tr>
-        </thead>
-        <tbody id="inventoryTable"></tbody>
-    </table>
-</div>
-
-<div class="card">
-    <h2>Résumé articles sélectionnés</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Item</th>
-                <th>Velocity Class</th>
-                <th>Nbr d'emplacement</th>
-                <th>Nbr de fois inventoriée</th>
-                <th>Présent dernier mois</th>
-                <th>Cycle</th>
-            </tr>
-        </thead>
-        <tbody id="summaryTable"></tbody>
-    </table>
-</div>
-
-</div>
+<h3>Articles à inventorier</h3>
+<table>
+<thead>
+<tr>
+    <th>Item</th><th>Classe</th><th>Stock</th><th>Ecart</th><th>Nouveau</th>
+</tr>
+</thead>
+<tbody id="selected"></tbody>
+</table>
 
 <script>
-let stockWorkbook = {};
-let historyWorkbook = {};
+let rawData = [];
+let currentList = [];
+let selectedList = [];
 
-let stockRows = [];
-let historyRows = [];
+// Chargement de la mémoire de roulement depuis le navigateur
+let inventoryHistory = JSON.parse(localStorage.getItem("schneider_rotation_history")) || {};
 
-let historyCountByItem = {};
-let latestMonthItems = new Set();
-let latestMonthName = '';
-
-let selectedItems = [];
-let inventoryRows = [];
-
-function clean(v){
-    return String(v ?? '').replace(/^\\uFEFF/,'').replace(/\\u00A0/g,' ').trim();
-}
-
-function norm(v){
-    return clean(v)
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g,'')
-        .replace(/[^a-z0-9]/g,'');
-}
-
-function num(v){
-    if(v === null || v === undefined || v === '') return 0;
-    if(typeof v === 'number') return v;
-    let s = String(v).replace(/\\u00A0/g,'').replace(/\\s/g,'').trim();
-    if(s.includes(',') && s.includes('.')) s = s.replace(/\\./g,'').replace(',','.');
-    else s = s.replace(',','.');
-    const n = Number(s);
-    return isNaN(n) ? 0 : n;
-}
-
-function fmt(n){
-    return Number(n || 0).toLocaleString('fr-FR', {maximumFractionDigits:2});
-}
-
-function esc(v){
-    return String(v ?? '')
-        .replace(/&/g,'&amp;')
-        .replace(/</g,'&lt;')
-        .replace(/>/g,'&gt;');
-}
-
-function detectDelimiter(text){
-    const first = text.split(/\\r?\\n/).find(l=>l.trim()) || '';
-    const candidates = [';','\\t',',','|'];
-    let best = ';';
-    let bestCount = -1;
-    candidates.forEach(d=>{
-        const count = first.split(d).length;
-        if(count > bestCount){
-            bestCount = count;
-            best = d;
-        }
-    });
-    return best;
-}
-
-function loadAnyFile(file, callback){
-    if(!file) return;
-
-    const ext = file.name.split('.').pop().toLowerCase();
-
-    if(['csv','txt'].includes(ext)){
-        const reader = new FileReader();
-        reader.onload = evt=>{
-            const content = evt.target.result;
-            Papa.parse(content, {
-                header:true,
-                skipEmptyLines:true,
-                delimiter:detectDelimiter(content),
-                transformHeader:h=>clean(h),
-                complete:r=>callback({CSV:r.data}, ['CSV'])
-            });
-        };
-        reader.readAsText(file, 'utf-8');
-    } else {
-        const reader = new FileReader();
-        reader.onload = evt=>{
-            const data = new Uint8Array(evt.target.result);
-            const wb = XLSX.read(data, {type:'array'});
-            const output = {};
-
-            wb.SheetNames.forEach(name=>{
-                output[name] = XLSX.utils.sheet_to_json(wb.Sheets[name], {
-                    defval:'',
-                    raw:true
-                }).map(row=>{
-                    const o = {};
-                    Object.keys(row).forEach(k=>o[clean(k)] = row[k]);
-                    return o;
-                });
-            });
-
-            callback(output, wb.SheetNames);
-        };
-        reader.readAsArrayBuffer(file);
-    }
-}
-
-function fillSelect(select, fields, withNone=false){
-    select.innerHTML = '';
-    if(withNone) select.add(new Option('-- Aucun --',''));
-    fields.forEach(f=>select.add(new Option(f,f)));
-}
-
-function autoSelect(select, candidates){
-    const opts = Array.from(select.options);
-    for(const c of candidates){
-        const found = opts.find(o=>norm(o.value) === norm(c));
-        if(found){select.value = found.value; return;}
-    }
-    for(const c of candidates){
-        const found = opts.find(o=>norm(o.value).includes(norm(c)));
-        if(found){select.value = found.value; return;}
-    }
-}
-
-function setupSheetSelect(sheetId, names, onChange){
-    const select = document.getElementById(sheetId);
-    fillSelect(select, names);
-    select.onchange = ()=>onChange(select.value);
-    const defaultSheet = names[0];
-    select.value = defaultSheet;
-    onChange(defaultSheet);
-}
-
-document.getElementById('stockFile').addEventListener('change', e=>{
-    loadAnyFile(e.target.files[0], (wb,names)=>{
-        stockWorkbook = wb;
-        document.getElementById('stockControls').classList.remove('hidden');
-        setupSheetSelect('stockSheet', names, loadStockSheet);
-    });
-});
-
-function loadStockSheet(name){
-    stockRows = stockWorkbook[name] || [];
-    const fields = Object.keys(stockRows[0] || {});
-
-    fillSelect(stockLocation, fields);
-    fillSelect(stockItem, fields);
-    fillSelect(stockClass, fields);
-    fillSelect(stockQty, fields);
-
-    autoSelect(stockLocation, ['CURRENT LOCATION','Current Location','Location','Emplacement']);
-    autoSelect(stockItem, ['ITEM CODE','Item Code','Item','Article','ARTICLE']);
-    autoSelect(stockClass, ['VELOCITY CLASS','Velocity Class','Classe','ABC']);
-    autoSelect(stockQty, ['STOCK ON HAND','Stock on Hand','Stock']);
-
-    stockInfo.innerHTML = `Fichier stock chargé : <b>${name}</b> — ${stockRows.length} lignes.`;
-}
-
-document.getElementById('historyFile').addEventListener('change', e=>{
-    loadAnyFile(e.target.files[0], (wb,names)=>{
-        historyWorkbook = wb;
-        document.getElementById('historyControls').classList.remove('hidden');
-        setupSheetSelect('historySheet', names, loadHistorySheet);
-        buildHistory(names);
-    });
-});
-
-function loadHistorySheet(name){
-    historyRows = historyWorkbook[name] || [];
-    const fields = Object.keys(historyRows[0] || {});
-
-    fillSelect(historyItem, fields);
-    autoSelect(historyItem, ['Item','ITEM CODE','Article','ARTICLE']);
-
-    historyInfo.innerHTML = `Historique chargé : <b>${name}</b> — ${historyRows.length} lignes.`;
-}
-
-function findItemField(rows){
-    const fields = Object.keys(rows[0] || {});
-    return fields.find(f=>norm(f)==='item') ||
-           fields.find(f=>norm(f)==='itemcode') ||
-           fields.find(f=>norm(f).includes('item')) ||
-           fields.find(f=>norm(f).includes('article')) ||
-           fields[0];
-}
-
-function buildHistory(names){
-    historyCountByItem = {};
-    latestMonthItems = new Set();
-    latestMonthName = '';
-
-    if(!names || !names.length) return;
-
-    const inventorySheets = names.filter(n=>/^I-T/i.test(n));
-    const sheetsToRead = inventorySheets.length ? inventorySheets : names;
-
-    latestMonthName = sheetsToRead[sheetsToRead.length - 1];
-
-    sheetsToRead.forEach(sheetName=>{
-        const rows = historyWorkbook[sheetName] || [];
-        if(!rows.length) return;
-
-        const itemField = findItemField(rows);
-        const seenInSheet = new Set();
-
-        rows.forEach(row=>{
-            const item = clean(row[itemField]);
-            if(item) seenInSheet.add(norm(item));
-        });
-
-        seenInSheet.forEach(key=>{
-            historyCountByItem[key] = (historyCountByItem[key] || 0) + 1;
-        });
-
-        if(sheetName === latestMonthName){
-            latestMonthItems = seenInSheet;
-        }
-    });
-
-    historyInfo.innerHTML =
-        `Historique lu : <b>${sheetsToRead.length}</b> feuille(s). Dernier mois détecté : <b>${latestMonthName}</b>.`;
-}
-
-function annualObjective(cls){
-    if(cls === 'A') return 4;
-    if(cls === 'B') return 2;
-    return 1;
-}
-
-function targetRate(cls){
-    if(cls === 'A') return 0.33;
-    if(cls === 'B') return 0.16;
-    return 0.08;
-}
-
-function classLabel(v){
-    const c = clean(v).toUpperCase();
-    if(c === 'A' || c === 'B' || c === 'C') return c;
-    return 'C';
-}
-
-function generateInventory(){
-    if(!stockRows.length){
-        alert('Importe le fichier état de stock.');
-        return;
-    }
-
-    if(Object.keys(historyWorkbook).length){
-        buildHistory(Object.keys(historyWorkbook));
-    }
-
-    const locCol = stockLocation.value;
-    const itemCol = stockItem.value;
-    const clsCol = stockClass.value;
-    const qtyCol = stockQty.value;
-
-    const stockByItem = {};
-    const classCounts = {A:0,B:0,C:0};
-
-    stockRows.forEach(row=>{
-        const item = clean(row[itemCol]);
-        if(!item) return;
-
-        const key = norm(item);
-        const cls = classLabel(row[clsCol]);
-        const loc = clean(row[locCol]);
-
-        if(!stockByItem[key]){
-            stockByItem[key] = {
-                item,
-                cls,
-                rows:[],
-                locations:new Set(),
-                historyCount:historyCountByItem[key] || 0,
-                wasLatest:latestMonthItems.has(key)
-            };
-        }
-
-        if(loc) stockByItem[key].locations.add(loc);
-        stockByItem[key].rows.push(row);
-    });
-
-    Object.values(stockByItem).forEach(item=>{
-        classCounts[item.cls]++;
-    });
-
-    const targets = {
-        A:Math.ceil(classCounts.A * targetRate('A')),
-        B:Math.ceil(classCounts.B * targetRate('B')),
-        C:Math.ceil(classCounts.C * targetRate('C'))
+document.getElementById("file").addEventListener("change", e => {
+    const reader = new FileReader();
+    reader.onload = evt => {
+        const wb = XLSX.read(evt.target.result, { type: "binary" });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        rawData = XLSX.utils.sheet_to_json(sheet);
     };
+    reader.readAsBinaryString(e.target.files[0]);
+});
 
-    selectedItems = [];
-    inventoryRows = [];
-
-    ['A','B','C'].forEach(cls=>{
-        const candidates = Object.values(stockByItem)
-            .filter(x=>x.cls === cls)
-            .sort((a,b)=>{
-                // 1. éviter le dernier mois
-                if(a.wasLatest !== b.wasLatest) return a.wasLatest ? 1 : -1;
-
-                // 2. prioriser ceux qui n'ont pas encore atteint l'objectif annuel
-                const aDone = a.historyCount >= annualObjective(cls);
-                const bDone = b.historyCount >= annualObjective(cls);
-                if(aDone !== bDone) return aDone ? 1 : -1;
-
-                // 3. prendre les moins inventoriés
-                if(a.historyCount !== b.historyCount) return a.historyCount - b.historyCount;
-
-                // 4. ordre stable par item
-                return String(a.item).localeCompare(String(b.item));
-            });
-
-        const picked = candidates.slice(0, targets[cls]);
-
-        picked.forEach(item=>{
-            const cycle = item.historyCount >= annualObjective(cls) ? 'Cycle 2' : 'Cycle 1';
-            selectedItems.push({...item, cycle});
-
-            const nbrLocation = item.locations.size || item.rows.length || 1;
-
-            item.rows.forEach(row=>{
-                inventoryRows.push({
-                    location:clean(row[locCol]),
-                    item:item.item,
-                    stock:num(row[qtyCol]),
-                    cls:item.cls,
-                    nbrLocation,
-                    nbrInventory:item.historyCount,
-                    wasLatest:item.wasLatest,
-                    cycle
-                });
-            });
-        });
-    });
-
-    renderAll(classCounts, targets, Object.keys(stockByItem).length);
-}
-
-function renderAll(classCounts, targets, uniqueItems){
-    kpiItems.innerText = fmt(uniqueItems);
-    kpiLines.innerText = fmt(inventoryRows.length);
-    kpiA.innerText = fmt(targets.A);
-    kpiB.innerText = fmt(targets.B);
-    kpiC.innerText = fmt(targets.C);
-
-    inventoryTable.innerHTML = inventoryRows.map(r=>`
-        <tr>
-            <td>${esc(r.location)}</td>
-            <td>${esc(r.item)}</td>
-            <td>${fmt(r.stock)}</td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td><span class="badge badge-${r.cls}">${r.cls}</span></td>
-            <td>${fmt(r.nbrLocation)}</td>
-            <td>${fmt(r.nbrInventory)}</td>
-            <td></td>
-        </tr>
-    `).join('');
-
-    summaryTable.innerHTML = selectedItems.map(r=>`
-        <tr>
-            <td>${esc(r.item)}</td>
-            <td><span class="badge badge-${r.cls}">${r.cls}</span></td>
-            <td>${fmt(r.locations.size || r.rows.length || 1)}</td>
-            <td>${fmt(r.historyCount)}</td>
-            <td>${r.wasLatest ? 'Oui' : 'Non'}</td>
-            <td>${r.cycle}</td>
-        </tr>
-    `).join('');
-
-    mainInfo.innerHTML =
-        `Feuille générée : <b>${inventoryRows.length}</b> lignes. Articles sélectionnés : <b>${selectedItems.length}</b>. Dernier mois évité : <b>${latestMonthName || 'aucun historique'}</b>.`;
-}
-
-function exportExcel(){
-    if(!inventoryRows.length){
-        alert('Génère d’abord la feuille de comptage.');
+function generate() {
+    if (rawData.length === 0) {
+        alert("Veuillez sélectionner un fichier avant de générer.");
         return;
     }
 
-    const header = [
-        'Current Location',
-        'Item',
-        'Stock on Hand',
-        'Stock Physique',
-        'Ecart',
-        'Comment',
-        'Velocity Class',
-        "Nbr d'emplacement",
-        'Nbr de fois inventoriée',
-        'ABS'
-    ];
+    // Agrégation et somme du stock pour gérer les multi-emplacements
+    let items = {};
+    rawData.forEach(r => {
+        let item = r["Item"];
+        if (!item) return;
+        let cls = r["Velocity Class"] || "C";
+        let stock = Number(r["Stock on Hand"] || 0);
+        
+        if (!items[item]) {
+            items[item] = { item: item, cls: cls, stock: 0 };
+        }
+        items[item].stock += stock;
+    });
+    
+    let list = Object.values(items);
 
-    const data = [header];
-
-    inventoryRows.forEach(r=>{
-        data.push([
-            r.location,
-            r.item,
-            r.stock,
-            '',
-            '',
-            '',
-            r.cls,
-            r.nbrLocation,
-            r.nbrInventory,
-            ''
-        ]);
+    // Association de l'historique de passage à chaque produit
+    list.forEach(x => {
+        x.historyCount = inventoryHistory[x.item] || 0;
     });
 
-    const ws = XLSX.utils.aoa_to_sheet(data);
+    // Tri par historique croissant au sein de chaque classe (priorité aux non-faits)
+    let A = list.filter(x => x.cls === "A").sort((a, b) => a.historyCount - b.historyCount);
+    let B = list.filter(x => x.cls === "B").sort((a, b) => a.historyCount - b.historyCount);
+    let C = list.filter(x => x.cls === "C").sort((a, b) => a.historyCount - b.historyCount);
 
-    // Formules Ecart et ABS : l'opérateur remplit Stock Physique en D.
-    for(let i=2; i<=inventoryRows.length+1; i++){
-        ws[`E${i}`] = {t:'n', f:`IF(D${i}="","",D${i}-C${i})`};
-        ws[`J${i}`] = {t:'n', f:`IF(E${i}="","",ABS(E${i}))`};
+    // Calcul strict des quotas mensuels (33% des A, 16% des B, 8% des C)
+    let pickA = Math.ceil(A.length * 0.33);
+    let pickB = Math.ceil(B.length * 0.16);
+    let pickC = Math.ceil(C.length * 0.08);
+
+    // Constitution de la sélection du mois
+    selectedList = [
+        ...A.slice(0, pickA),
+        ...B.slice(0, pickB),
+        ...C.slice(0, pickC)
+    ];
+
+    // Tri final d'affichage conventionnel : A -> B -> C
+    const order = { A: 1, B: 2, C: 3 };
+    currentList = list.sort((a, b) => order[a.cls] - order[b.cls]);
+    selectedList = selectedList.sort((a, b) => order[a.cls] - order[b.cls]);
+
+    render(currentList, "all");
+    render(selectedList, "selected");
+}
+
+function render(arr, target) {
+    document.getElementById(target).innerHTML = arr.map((r, i) => `
+    <tr>
+        <td>${r.item}</td>
+        <td>${r.cls}</td>
+        <td>${r.stock}</td>
+        <td><input type="number" oninput="update('${target}', ${i}, this.value)"></td>
+        <td id="${target}_new_${i}">${r.stock}</td>
+    </tr>
+    `).join("");
+}
+
+function update(table, i, val) {
+    let arr = table === "all" ? currentList : selectedList;
+    let stock = arr[i].stock;
+    let ecart = Number(val || 0);
+    let newStock = stock + ecart;
+    document.getElementById(table + "_new_" + i).innerText = newStock;
+}
+
+function exportSelected() {
+    if (selectedList.length === 0) {
+        alert("Aucun article sélectionné à exporter.");
+        return;
     }
 
-    ws['!cols'] = [
-        {wch:18},{wch:18},{wch:15},{wch:15},{wch:10},
-        {wch:35},{wch:15},{wch:18},{wch:22},{wch:10}
-    ];
-
-    const summary = [
-        ['Item','Velocity Class',"Nbr d'emplacement",'Nbr de fois inventoriée','Présent dernier mois','Cycle']
-    ];
-
-    selectedItems.forEach(r=>{
-        summary.push([
-            r.item,
-            r.cls,
-            r.locations.size || r.rows.length || 1,
-            r.historyCount,
-            r.wasLatest ? 'Oui' : 'Non',
-            r.cycle
-        ]);
+    // Incrémentation de l'historique pour acter le passage ce mois-ci
+    selectedList.forEach(x => {
+        inventoryHistory[x.item] = (inventoryHistory[x.item] || 0) + 1;
     });
+    localStorage.setItem("schneider_rotation_history", JSON.stringify(inventoryHistory));
 
-    const wsSummary = XLSX.utils.aoa_to_sheet(summary);
+    // Nettoyage des variables techniques avant export
+    let cleanExport = selectedList.map(x => ({
+        "Item": x.item,
+        "Velocity Class": x.cls,
+        "Stock on Hand": x.stock
+    }));
 
+    const ws = XLSX.utils.json_to_sheet(cleanExport);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Feuille_Comptage');
-    XLSX.utils.book_append_sheet(wb, wsSummary, 'Selection');
+    XLSX.utils.book_append_sheet(wb, ws, "Inventaire_Mensuel");
+    XLSX.writeFile(wb, "plan_inventaire_selection.xlsx");
+    
+    alert("Fichier exporté. Les articles sélectionnés sont enregistrés comme 'faits' et ne réapparaîtront pas le mois prochain tant que les autres n'auront pas été traités.");
+    generate(); // Rafraîchissement automatique des listes
+}
 
-    XLSX.writeFile(wb, 'Feuille_Comptage_Inventaire.xlsx');
+function resetHistory() {
+    if (confirm("Voulez-vous réinitialiser l'historique de roulement ? Tous les articles redeviendront prioritaires au même niveau.")) {
+        inventoryHistory = {};
+        localStorage.removeItem("schneider_rotation_history");
+        alert("Historique réinitialisé.");
+        if (currentList.length > 0) generate();
+    }
 }
 </script>
-
 </body>
 </html>
